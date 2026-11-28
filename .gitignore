@@ -1,0 +1,12 @@
+# Secrets — NEVER commit these.
+.env
+.deployer.json
+
+# Build outputs / local chain data.
+out/
+cache/
+broadcast/
+deployments-*.log
+
+# Dependencies (reinstalled via `forge install`).
+lib/
