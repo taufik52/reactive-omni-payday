@@ -77,16 +77,31 @@ tick (legacy system contract on the Omni fork); v2's Lasna side worked but
 its callbacks never executed `pay()` — the 500k gas limit starved the vault
 call. Do not use v1/v2 addresses as proof; v3 is the working deployment.
 
-Verification (live, 5 Dec 2026 ~10:18 WIB):
-- Lasna `ticksSeen` 0 → 1 on the first Cron100 tick after wiring; `PaymentRequested` emitted per tick.
-- Sepolia `Paid` tx: `0x9198af8fef29b53ea3090166460fac1652ba9d44a04d2826b8b08f80ae1c6059` (block 12273496) — `Paid(scheduleId 0, recipient 0x2F5b5D6Ce7d5EA9d919D68d3804E8E140A5f6A39, amount 100 PAYD, paymentsCount 1)`, topic `0x59e5c638e8e7ab669e805847b18203cf00e4ab4d0688c3da8e486aba4cc4fed2`.
-- Recipient PAYD balance before/after: 0 → 100 PAYD; vault PAYD 10,000 → 9,900.
+Verification (live, 5 Dec 2026 ~10:18–11:44 WIB):
+- Lasna `ticksSeen` 0 → 9 across nine Cron100 ticks after wiring; `PaymentRequested` emitted per tick.
+- Sepolia `Paid` tx #1: `0x9198af8fef29b53ea3090166460fac1652ba9d44a04d2826b8b08f80ae1c6059` (block 12273496) — `Paid(scheduleId 0, recipient 0x2F5b5D6Ce7d5EA9d919D68d3804E8E140A5f6A39, amount 100 PAYD, paymentsCount 1)`, topic `0x59e5c638e8e7ab669e805847b18203cf00e4ab4d0688c3da8e486aba4cc4fed2`.
+- Nine `Paid` events in total (blocks 12273496–12273564, counts 1–9; last tx `0xa419235aa154e70089917ca28f87d56ae418dbc233ad94efe083ddcf5b2eb90b`, block 12273564). Recipient PAYD balance 0 → 900; vault PAYD 10,000 → 9,100. The loop then stopped on its own: the v3 reactive contract ran its 0.15 lREACT funding down to ~0.004 lREACT after 9 ticks (no top-up — 0.24 lREACT remains with the deployer if a demo rerun is ever needed).
 
 ## Demo video
 
-_TBD — see demo/DEMO-SCRIPT.md. Planned: 60–90 seconds showing the vault
-balance, waiting for two Cron100 ticks, and the recipient balance growing on
-the Sepolia explorer, plus a 30-second architecture walkthrough._
+Done: `demo/payday-demo.mp4` — 71.5 seconds, 1920×1080, 30 fps, H.264 +
+AAC. Built with `demo/build_demo.py` (per-frame PIL animation; no camera
+or screen capture). Content: the problem (bot/keeper/cron job) → the
+architecture (Cron100 tick → react() → callback → PaydayVault.pay() →
+100 PAYD) → the on-chain setup (schedule #0, 100 PAYD/period, vault
+10,000 PAYD, all three contract addresses) → the live proof (ticksSeen 9,
+recipient 900 PAYD, vault 9,100 PAYD, 9 Paid events, first Paid tx
+`0x9198af8f…c6059` block 12273496 and latest Paid tx `0xa419235a…b90b`
+block 12273564) → close. Narration text is shown as on-slide captions;
+the audio track is silent — the planned cloned-voice narration (F5-TTS)
+could not be rendered on this VM (one sentence took 13 min 23 s on CPU,
+and writing the clip then hit the VM's disk-quota wall), so the video
+ships captioned instead of narrated. The narration script is
+`demo/narrate.py` and the builder re-uses it automatically if the clips
+exist (`demo/audio/s01..s06.wav`), so a voiced rebuild is a single
+`python3 demo/build_demo.py` run on a machine with room to write.
+For the DoraHacks form the video needs a hosted link (e.g. unlisted
+YouTube) — the file itself is in the repo at `demo/payday-demo.mp4`.
 
 ## How to reproduce
 
