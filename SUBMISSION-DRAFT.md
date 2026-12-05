@@ -58,25 +58,29 @@ by its owner. No off-chain component exists anywhere in the loop.
 
 https://github.com/taufik52/reactive-omni-payday
 
-## Live deployment (testnet) — v2 (Omni), TBD until redeploy
+## Live deployment (testnet) — v3 (Omni, gas limit 1M), deployed 5 Dec 2026 ~10:12 WIB
 
 | Contract | Chain | Address |
 |---|---|---|
-| PaydayReactive | Reactive Lasna (5318007) | _TBD_ |
-| PaydayVault | Ethereum Sepolia (11155111) | _TBD_ |
-| PaydayToken (PAYD) | Ethereum Sepolia (11155111) | _TBD_ |
+| PaydayReactive | Reactive Lasna (5318007) | 0xe34077dEf6BF9D789a270387595BC2a68c69Ef73 |
+| PaydayVault | Ethereum Sepolia (11155111) | 0xbFB5efe6102aAF2CF65b3075c62EA73eCd9e65b4 |
+| PaydayToken (PAYD) | Ethereum Sepolia (11155111) | 0x97bC9a19153a87F62c06Ab1c5c3e32dF75150953 |
 
-v1 (legacy library) was deployed 5 Dec 2026 ~09:01 WIB
-(Reactive 0x10F4BC99A4F766a789a49BFDAb6F32a8e979189E, Vault
+v2 (Omni, gas limit 500k) was deployed 5 Dec 2026 ~09:35 WIB
+(Reactive 0x05734c512F22cEeD44fC3881346b93E870419945, Vault
+0xB46D752A4ff26Ee9BB43aa1523842C7E3Ae4645A, Token
+0xb456b657288655e57210E65a1D296A30dd4c6249) and v1 (legacy library) 5 Dec
+2026 ~09:01 WIB (Reactive 0x10F4BC99A4F766a789a49BFDAb6F32a8e979189E, Vault
 0x88B3B8FD7DA91555A479Eac57007B5fc98d23860, Token
-0x8ca23525D4079fd21D2c571c010884c5B4665394) but DIED on its first Cron100
-tick: Lasna is on the Omni fork since 2026-10-07 and v1 authenticated
-against the legacy system contract. Do not use v1 addresses as proof.
+0x8ca23525D4079fd21D2c571c010884c5B4665394). v1 died on its first Cron100
+tick (legacy system contract on the Omni fork); v2's Lasna side worked but
+its callbacks never executed `pay()` — the 500k gas limit starved the vault
+call. Do not use v1/v2 addresses as proof; v3 is the working deployment.
 
-Verification (to fill after deploy):
-- Lasna `PaymentRequested` tx: _TBD_
-- Sepolia `Paid` tx: _TBD_
-- Recipient PAYD balance before/after: _TBD_
+Verification (live, 5 Dec 2026 ~10:18 WIB):
+- Lasna `ticksSeen` 0 → 1 on the first Cron100 tick after wiring; `PaymentRequested` emitted per tick.
+- Sepolia `Paid` tx: `0x9198af8fef29b53ea3090166460fac1652ba9d44a04d2826b8b08f80ae1c6059` (block 12273496) — `Paid(scheduleId 0, recipient 0x2F5b5D6Ce7d5EA9d919D68d3804E8E140A5f6A39, amount 100 PAYD, paymentsCount 1)`, topic `0x59e5c638e8e7ab669e805847b18203cf00e4ab4d0688c3da8e486aba4cc4fed2`.
+- Recipient PAYD balance before/after: 0 → 100 PAYD; vault PAYD 10,000 → 9,900.
 
 ## Demo video
 

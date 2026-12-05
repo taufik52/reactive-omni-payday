@@ -134,18 +134,24 @@ the legacy library on Lasna.
 ## Status
 
 - [x] `forge test` green (14/14, 5 Dec 2026 — Omni rewrite, incl. a regression test that the legacy system caller cannot drive `react()`)
-- [ ] Deployed to Lasna + Sepolia (v2 — Omni; v1 below is dead)
-- [ ] On-chain reaction verified (Cron100 tick → `PaymentRequested` → `Paid`)
+- [x] Deployed to Lasna + Sepolia (v3 — Omni, gas limit 1M, 5 Dec 2026 ~10:12 WIB — addresses below)
+- [x] On-chain reaction verified (Cron100 tick → `PaymentRequested` → `Paid`): first payment landed 10:18 WIB — recipient +100 PAYD, `Paid` tx `0x9198af8fef29b53ea3090166460fac1652ba9d44a04d2826b8b08f80ae1c6059` (Sepolia block 12273496)
 - [ ] Demo video recorded
 - [ ] Submitted to DoraHacks (owner's step — not done by the agent)
 
-### Deployed addresses (v2 — Omni, TBD until redeploy)
+### Deployed addresses (v3 — Omni, current)
 
 | Contract | Address |
 |---|---|
-| PaydayReactive (Lasna) | _TBD_ |
-| PaydayVault (Sepolia) | _TBD_ |
-| PaydayToken (Sepolia) | _TBD_ |
+| PaydayReactive (Lasna) | 0xe34077dEf6BF9D789a270387595BC2a68c69Ef73 |
+| PaydayVault (Sepolia) | 0xbFB5efe6102aAF2CF65b3075c62EA73eCd9e65b4 |
+| PaydayToken (Sepolia) | 0x97bC9a19153a87F62c06Ab1c5c3e32dF75150953 |
+
+Schedule #0: recipient = deployer 0x2F5b5D6Ce7d5EA9d919D68d3804E8E140A5f6A39, 100 PAYD per period, vault holds 10,000 PAYD (9,900 after the first payment), ticks per period 1. v3 funding: reactive fund 0.15 lREACT (0.003 Sepolia ETH bridged 10:14 WIB, tx `0xc9f4a774bcdf844bebfe00111cb0d1b21dbcafaa8d6944b6b6f2f4e2bfec3597`), vault fund 0.001 Sepolia ETH. v3 changes `CALLBACK_GAS_LIMIT` 500k → 1M (see below); commit `2378d6d`.
+
+### v2 (Omni, gas limit 500k — SUPERSEDED, never paid)
+
+Deployed 5 Dec 2026 ~09:35 WIB (Reactive 0x05734c512F22cEeD44fC3881346b93E870419945, Vault 0xB46D752A4ff26Ee9BB43aa1523842C7E3Ae4645A, Token 0xb456b657288655e57210E65a1D296A30dd4c6249). Lasna side worked (20 ticks, `PaymentRequested` every tick, subscription ACTIVE) and callbacks reached the Sepolia proxy 8 times — but `vault.pay()` never executed: the relayer submits the destination tx with gas = the requested gas limit (500k), the proxy could only forward ~58k gas to `pay()`, and the token transfer ran out of gas (`pay()` reverted → `CallbackFailure`). Proven by replaying the exact callback calldata with `cast call --trace`: 500k gas fails, 1M gas succeeds end-to-end. v3 is the fix. Do not use v2 addresses as proof.
 
 ### v1 (legacy library — DEAD, do not use)
 
