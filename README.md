@@ -8,6 +8,12 @@ A reactive smart contract on Reactive Lasna listens to the network's own
 requests a callback to a vault on Ethereum Sepolia that pays demo tokens to
 the recipient. The whole loop is on-chain and event-driven.
 
+## Demo video
+
+`demo/payday-demo.mp4` — 71.5 seconds, 1920×1080. A captioned walkthrough
+of the loop: problem → architecture → setup → live proof (9 ticks,
+9 payments, 900 PAYD to the recipient, no human transaction).
+
 ## Track
 
 **Set It and Forget It** — personal automation (recurring payments) that
