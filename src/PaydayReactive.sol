@@ -44,7 +44,14 @@ contract PaydayReactive is AbstractReactive {
     uint256 internal constant CRON100_TOPIC_0 = 0xb49937fb8970e19fd46d48f7e3fb00d659deac0347f79cd7cb542f0fc1503c70;
 
     /// @notice Gas limit requested for the destination-chain callback.
-    uint64 private constant CALLBACK_GAS_LIMIT = 500_000;
+    /// @dev v3 (2026-12-05): raised from 500_000 to 1_000_000. At 500k the
+    ///      Sepolia relayer submitted the destination tx with gas = 500k, the
+    ///      callback proxy could only forward ~58k gas to vault.pay(), and the
+    ///      token transfer ran out of gas (pay() reverted, CallbackFailure).
+    ///      Replaying the exact callback calldata with a 1M gas limit
+    ///      succeeds end-to-end (Paid + 100 PAYD transferred); a third-party
+    ///      callback with a 1M-gas tx also executed fine on-chain.
+    uint64 private constant CALLBACK_GAS_LIMIT = 1_000_000;
 
     address public owner;
     uint256 public destinationChainId;
