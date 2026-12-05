@@ -1,27 +1,33 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.29;
 
-import {IReactive} from "reactive-lib/interfaces/IReactive.sol";
-import {AbstractReactive} from "reactive-lib/abstract-base/AbstractReactive.sol";
+import {IReactive} from "@reactive/src/interfaces/IReactive.sol";
+import {ISystemContract} from "@reactive/src/interfaces/ISystemContract.sol";
+import {AbstractReactive} from "@reactive/src/base/AbstractReactive.sol";
 
 /// @title PaydayReactive
 /// @notice Reactive contract on Reactive Lasna that turns the network's own CRON
 ///         ticks into recurring payments — no keeper, no bot, no polling.
-/// @dev Built against reactive-lib v0.2.0 (the published library). Its API differs
-///      from the current docs site (which documents a newer, unpublished API):
-///      - Subscriptions go through `service` (the legacy system contract at
-///        0x0000000000000000000000000000000000fffFfF, inherited from
-///        AbstractReactive), not a `SYSTEM` constant.
-///      - `react()` is authenticated by `msg.sender == address(service)`.
-///      - Callbacks are requested by emitting the `Callback` event declared in
-///        IReactive — the network executes the payload on the destination chain.
-///        There is no `requestCallbackV_1_0` in v0.2.0.
-///      - `LogRecord` fields use the v0.2.0 names (`chain_id`, `topic_0`,
-///        `block_number`, ...), not the docs' newer names.
-///      - Debt settlement uses the inherited `coverDebt()` from AbstractPayer.
+/// @dev Built against reactive-lib-omni (the Omni-fork library). Lasna migrated
+///      to the Omni fork on 2026-10-07: subscriptions and react() calls now go
+///      through the Omni system contract at
+///      0x8888888888888888888888888888888888888888 (inherited as `SYSTEM` from
+///      AbstractReactive), NOT the legacy 0x000...fffFfF. The legacy address is
+///      still the *event source* for Cron ticks (it emits them), so it stays as
+///      the `contract` criterion in SYSTEM.subscribe().
+///      - `react()` is guarded by `onlySystem` (msg.sender == SYSTEM).
+///      - Callbacks are requested via SYSTEM.requestCallbackV_1_0(), not the
+///        deprecated `Callback` event.
+///      - `LogRecord` fields use the Omni names (`chainId`, `topic0`,
+///        `blockNumber`, ...).
+///      - Debt settlement uses the inherited internal `_coverDebt()`.
+///      A v1 built on reactive-lib v0.2.0 (legacy) was deployed 2026-12-05 and
+///      DIED on its first tick: react() reverted (wrong system contract), the
+///      subscription went INACTIVE and the contract was blacklisted. Do NOT
+///      go back to the legacy library on Lasna.
 ///
 ///      Flow:
-///        Cron100 tick (Lasna) ──▶ react() ──▶ emit Callback ──▶
+///        Cron100 tick (Lasna) ──▶ react() ──▶ requestCallbackV_1_0 ──▶
 ///        Callback Proxy (Sepolia) ──▶ PaydayVault.pay() ──▶ tokens to recipient
 ///
 ///      Funding: the reactive contract pays for its own execution in lREACT
@@ -67,7 +73,7 @@ contract PaydayReactive is AbstractReactive {
     /// @notice Deploys funded (payable) and subscribes to Cron100 on this chain.
     constructor() payable {
         owner = msg.sender;
-        service.subscribe(
+        SYSTEM.subscribe(
             block.chainid, LEGACY_SYSTEM_ADDR, CRON100_TOPIC_0, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE
         );
     }
@@ -104,26 +110,25 @@ contract PaydayReactive is AbstractReactive {
 
     /// @notice Pause all automation by dropping the Cron100 subscription (owner-only).
     function pause() external onlyOwner {
-        service.unsubscribe(
+        SYSTEM.unsubscribe(
             block.chainid, LEGACY_SYSTEM_ADDR, CRON100_TOPIC_0, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE
         );
     }
 
     /// @notice Resume automation by re-subscribing to Cron100 (owner-only).
-    /// @dev Cover any outstanding debt first via the inherited coverDebt().
+    /// @dev Cover any outstanding debt first: a contract in debt receives nothing.
     function resume() external onlyOwner {
-        service.subscribe(
+        _coverDebt();
+        SYSTEM.subscribe(
             block.chainid, LEGACY_SYSTEM_ADDR, CRON100_TOPIC_0, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE
         );
     }
 
     /// @inheritdoc IReactive
-    function react(LogRecord calldata log_) external {
-        // Only the system contract may drive this contract.
-        require(msg.sender == address(service), "PaydayReactive: not system");
+    function react(LogRecord calldata log_) external onlySystem {
         // Ignore everything that is not our Cron100 tick. Never revert as a
         // filter: the network bills for reverted react() calls too.
-        if (log_.topic_0 != CRON100_TOPIC_0) return;
+        if (log_.topic0 != CRON100_TOPIC_0) return;
         if (vault == address(0) || destinationChainId == 0) return;
 
         ticksSeen += 1;
@@ -136,21 +141,27 @@ contract PaydayReactive is AbstractReactive {
             if (s.ticksElapsed >= s.ticksPerPeriod) {
                 s.ticksElapsed = 0;
                 // Emit our own event first so observers (and tests) see the
-                // payment intent before the Callback event that requests it.
-                emit PaymentRequested(id, log_.block_number);
+                // payment intent before the callback request that follows it.
+                emit PaymentRequested(id, log_.blockNumber);
                 _requestPayment(id);
             }
         }
     }
 
     /// @notice Ask the network to call PaydayVault.pay() on the destination chain.
-    /// @dev v0.2.0 pattern: emit the Callback event declared in IReactive. The
-    ///      network executes `payload` against `vault` on `destinationChainId`.
-    ///      The first payload argument MUST be an address placeholder: the network
-    ///      overwrites its first 160 bits with this contract's address, which is how
-    ///      the vault authenticates the callback.
+    /// @dev Omni pattern: SYSTEM.requestCallbackV_1_0(). The first payload
+    ///      argument MUST be an address placeholder: the network overwrites its
+    ///      first 160 bits with this contract's address, which is how the vault
+    ///      authenticates the callback.
     function _requestPayment(uint256 scheduleId_) internal {
         bytes memory payload = abi.encodeWithSignature("pay(address,uint256)", address(0), scheduleId_);
-        emit Callback(destinationChainId, vault, CALLBACK_GAS_LIMIT, payload);
+        SYSTEM.requestCallbackV_1_0(
+            ISystemContract.CallbackConfiguration_V_1_0({
+                chainId: destinationChainId,
+                recipient: vault,
+                gasLimit: CALLBACK_GAS_LIMIT,
+                payload: payload
+            })
+        );
     }
 }

@@ -19,6 +19,7 @@ echo "== [1/4] Deploy PaydayReactive to Lasna =="
 $FORGE script script/DeployLasna.s.sol \
   --rpc-url "$LASNA_RPC_URL" \
   --broadcast \
+  --start-fresh \
   --private-key "$PRIVATE_KEY" \
   2>&1 | tee deployments-lasna.log
 

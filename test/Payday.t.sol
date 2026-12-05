@@ -5,17 +5,25 @@ import {Test} from "forge-std/Test.sol";
 import {PaydayToken} from "../src/PaydayToken.sol";
 import {PaydayVault} from "../src/PaydayVault.sol";
 import {PaydayReactive} from "../src/PaydayReactive.sol";
-import {IReactive} from "reactive-lib/interfaces/IReactive.sol";
+import {IReactive} from "@reactive/src/interfaces/IReactive.sol";
+import {ISystemContract} from "@reactive/src/interfaces/ISystemContract.sol";
 import {IPayable} from "reactive-lib/interfaces/IPayable.sol";
-import {ISubscriptionService} from "reactive-lib/interfaces/ISubscriptionService.sol";
+import {ISubscriptionService} from "@reactive/src/interfaces/ISubscriptionService.sol";
 
 /// @notice Unit tests for the Payday contracts. No live network needed.
-/// @dev Built against reactive-lib v0.2.0: the reactive contract talks to the
-///      legacy system contract at 0x0000000000000000000000000000000000fffFfF,
-///      which has no code in tests, so subscribe() calls succeed as no-ops and
-///      callbacks are just emitted Callback events. react() is driven directly
-///      with vm.prank(LEGACY_SYSTEM) and a hand-built LogRecord (v0.2.0 fields).
+/// @dev Built against reactive-lib-omni (the Omni-fork library): the reactive
+///      contract talks to the Omni system contract at
+///      0x8888888888888888888888888888888888888888, which has no code in tests,
+///      so subscribe()/unsubscribe()/requestCallbackV_1_0() calls are mocked as
+///      no-ops (on Lasna the real system contract answers them). react() is
+///      driven directly with vm.prank(OMNI_SYSTEM) and a hand-built LogRecord
+///      (Omni field names: chainId, topic0, blockNumber, ...).
+///      The v1 built on reactive-lib v0.2.0 (legacy system 0x000...fffFfF) was
+///      deployed 2026-12-05 and DIED on its first tick: react() reverted
+///      (legacy guard rejected the Omni caller) and the subscription went
+///      INACTIVE. Do NOT go back to the legacy library on Lasna.
 contract PaydayTest is Test {
+    address internal constant OMNI_SYSTEM = 0x8888888888888888888888888888888888888888;
     address internal constant LEGACY_SYSTEM = 0x0000000000000000000000000000000000fffFfF;
     uint256 internal constant CRON100_TOPIC_0 = 0xb49937fb8970e19fd46d48f7e3fb00d659deac0347f79cd7cb542f0fc1503c70;
     uint256 internal constant OTHER_TOPIC = 0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef;
@@ -32,15 +40,18 @@ contract PaydayTest is Test {
     event Paid(uint256 indexed scheduleId, address indexed recipient, uint256 amount, uint256 paymentsCount);
 
     function setUp() public {
-        // The legacy system contract has no code in the test env, and this
+        // The Omni system contract has no code in the test env, and this
         // Foundry version reverts high-level calls to code-less addresses.
-        // Mock subscribe/unsubscribe as no-ops (on Lasna the real system
-        // contract answers them).
+        // Mock subscribe/unsubscribe/requestCallbackV_1_0 as no-ops (on Lasna
+        // the real system contract answers them).
         vm.mockCall(
-            LEGACY_SYSTEM, abi.encodeWithSelector(ISubscriptionService.subscribe.selector), abi.encode()
+            OMNI_SYSTEM, abi.encodeWithSelector(ISubscriptionService.subscribe.selector), abi.encode()
         );
         vm.mockCall(
-            LEGACY_SYSTEM, abi.encodeWithSelector(ISubscriptionService.unsubscribe.selector), abi.encode()
+            OMNI_SYSTEM, abi.encodeWithSelector(ISubscriptionService.unsubscribe.selector), abi.encode()
+        );
+        vm.mockCall(
+            OMNI_SYSTEM, abi.encodeWithSelector(ISystemContract.requestCallbackV_1_0.selector), abi.encode()
         );
 
         token = new PaydayToken();
@@ -127,18 +138,18 @@ contract PaydayTest is Test {
 
     function _cronLog(uint256 blockNumber_) internal pure returns (IReactive.LogRecord memory) {
         return IReactive.LogRecord({
-            chain_id: 5318007,
-            _contract: LEGACY_SYSTEM,
-            topic_0: CRON100_TOPIC_0,
-            topic_1: 0,
-            topic_2: 0,
-            topic_3: 0,
+            chainId: 5318007,
+            contractAddress: LEGACY_SYSTEM,
+            topic0: CRON100_TOPIC_0,
+            topic1: 0,
+            topic2: 0,
+            topic3: 0,
             data: abi.encode(blockNumber_),
-            block_number: blockNumber_,
-            op_code: 1,
-            block_hash: 0,
-            tx_hash: 0,
-            log_index: 0
+            blockNumber: blockNumber_,
+            opCode: 1,
+            blockHash: 0,
+            txHash: 0,
+            logIndex: 0
         });
     }
 
@@ -149,7 +160,7 @@ contract PaydayTest is Test {
         vm.expectEmit(true, false, false, true, address(reactive));
         emit PaymentRequested(id, 12345);
 
-        vm.prank(LEGACY_SYSTEM);
+        vm.prank(OMNI_SYSTEM);
         reactive.react(_cronLog(12345));
         assertEq(reactive.ticksSeen(), 1);
     }
@@ -159,14 +170,14 @@ contract PaydayTest is Test {
         reactive.registerSchedule(id, 2);
 
         // Tick 1: counted, no payment requested.
-        vm.prank(LEGACY_SYSTEM);
+        vm.prank(OMNI_SYSTEM);
         reactive.react(_cronLog(100));
         assertEq(reactive.ticksSeen(), 1);
 
         // Tick 2: due -> payment requested.
         vm.expectEmit(true, false, false, true, address(reactive));
         emit PaymentRequested(id, 101);
-        vm.prank(LEGACY_SYSTEM);
+        vm.prank(OMNI_SYSTEM);
         reactive.react(_cronLog(101));
         assertEq(reactive.ticksSeen(), 2);
     }
@@ -176,9 +187,9 @@ contract PaydayTest is Test {
         reactive.registerSchedule(id, 1);
 
         IReactive.LogRecord memory log = _cronLog(200);
-        log.topic_0 = OTHER_TOPIC;
+        log.topic0 = OTHER_TOPIC;
 
-        vm.prank(LEGACY_SYSTEM);
+        vm.prank(OMNI_SYSTEM);
         reactive.react(log);
         assertEq(reactive.ticksSeen(), 0);
     }
@@ -187,6 +198,14 @@ contract PaydayTest is Test {
         vm.prank(STRANGER);
         vm.expectRevert();
         reactive.react(_cronLog(300));
+    }
+
+    function testReactRevertsForLegacySystemCaller() public {
+        // Regression test for the v1 death: the legacy system contract must NOT
+        // be able to drive react() on the Omni build.
+        vm.prank(LEGACY_SYSTEM);
+        vm.expectRevert();
+        reactive.react(_cronLog(301));
     }
 
     function testRegisterScheduleRevertsOnZeroPeriod() public {
@@ -199,7 +218,7 @@ contract PaydayTest is Test {
         reactive.registerSchedule(id, 1);
         reactive.unregisterSchedule(id);
 
-        vm.prank(LEGACY_SYSTEM);
+        vm.prank(OMNI_SYSTEM);
         reactive.react(_cronLog(400));
         assertEq(reactive.ticksSeen(), 1); // tick counted, but no payment
     }

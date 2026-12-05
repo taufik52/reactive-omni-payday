@@ -102,44 +102,65 @@ SUBMISSION-DRAFT.md    # DoraHacks submission draft (NOT submitted)
 demo/DEMO-SCRIPT.md    # demo video shot list + narration
 ```
 
-## Implementation note — library version
+## Implementation note — library version (Omni)
 
-The contracts are built against **reactive-lib v0.2.0**, the published
-library (`forge install Reactive-Network/reactive-lib`). Its API differs
-from the current docs site, which documents a newer, unpublished API
-(`SYSTEM`, `requestCallbackV_1_0`, two-argument `AbstractCallback`,
-`LogRecord` fields `topic0`/`chainId`/`blockNumber`). The v0.2.0 reality,
-verified by reading the installed library source:
+The reactive contract is built against **reactive-lib-omni**
+(`forge install Reactive-Network/reactive-lib-omni`), the library for the
+Omni fork. Lasna migrated to Omni on 2026-10-07: subscriptions and `react()`
+calls go through the Omni system contract `SYSTEM` at
+`0x8888888888888888888888888888888888888888`, and callbacks are requested via
+`SYSTEM.requestCallbackV_1_0()`. The legacy system contract at
+`0x0000…fffFfF` still *emits* the Cron events, so it stays as the event-source
+criterion in the subscription — but nothing subscribes or authenticates
+through it anymore.
 
-- Subscriptions go through `service` (legacy system contract
-  `0x0000…fffFfF`) inherited from `AbstractReactive`.
-- Callbacks are requested by emitting the `Callback` event declared in
-  `IReactive` — the network executes the payload on the destination chain.
-  (This is the live mechanism on Lasna: other deployed projects use the
-  same `Callback(...)` emission pattern.)
-- `LogRecord` fields are `chain_id`, `topic_0`, `block_number`, etc.
+A v1 built on reactive-lib v0.2.0 (legacy) was deployed 2026-12-05 and died
+on its first tick: `react()` reverted (its guard demanded the legacy caller),
+the subscription went INACTIVE, and the contract was blacklisted — see
+Reactscan for `0x10F4BC99A4F766a789a49BFDAb6F32a8e979189E`. Do not go back to
+the legacy library on Lasna.
+
+- Subscriptions go through `SYSTEM` (Omni, `0x8888…`) inherited from
+  `AbstractReactive`.
+- Callbacks are requested with `SYSTEM.requestCallbackV_1_0()` — the old
+  `Callback` event is deprecated.
+- `LogRecord` fields are `chainId`, `topic0`, `blockNumber`, etc.
 - `PaydayVault` inherits `AbstractPayer` directly and implements the two
   callback guards itself, because v0.2.0's `AbstractCallback` records
   `msg.sender` as the authorized RVM id, which cannot be the reactive
-  contract.
+  contract. (The vault lives on Sepolia and is unaffected by the Omni
+  migration; it still builds against reactive-lib v0.2.0.)
 
 ## Status
 
-- [x] `forge test` green (13/13, 28 Nov 2026)
-- [ ] Deployed to Lasna + Sepolia (addresses below once deployed — **blocked:
-  deployer needs Sepolia ETH from a faucet; no scriptable faucet works from
-  this VM, see RESEARCH.md**)
+- [x] `forge test` green (14/14, 5 Dec 2026 — Omni rewrite, incl. a regression test that the legacy system caller cannot drive `react()`)
+- [ ] Deployed to Lasna + Sepolia (v2 — Omni; v1 below is dead)
 - [ ] On-chain reaction verified (Cron100 tick → `PaymentRequested` → `Paid`)
 - [ ] Demo video recorded
 - [ ] Submitted to DoraHacks (owner's step — not done by the agent)
 
-### Deployed addresses
+### Deployed addresses (v2 — Omni, TBD until redeploy)
 
 | Contract | Address |
 |---|---|
 | PaydayReactive (Lasna) | _TBD_ |
 | PaydayVault (Sepolia) | _TBD_ |
 | PaydayToken (Sepolia) | _TBD_ |
+
+### v1 (legacy library — DEAD, do not use)
+
+Deployed 5 Dec 2026 ~09:01 WIB but died on its first Cron100 tick
+(09:01:17 WIB): `react()` reverted because v1 authenticated against the
+legacy system contract while Omni drives it via `0x8888…`; subscription went
+INACTIVE. 1 lREACT is stuck in the contract (no withdraw).
+
+| Contract | Address |
+|---|---|
+| PaydayReactive (Lasna) | 0x10F4BC99A4F766a789a49BFDAb6F32a8e979189E |
+| PaydayVault (Sepolia) | 0x88B3B8FD7DA91555A479Eac57007B5fc98d23860 |
+| PaydayToken (Sepolia) | 0x8ca23525D4079fd21D2c571c010884c5B4665394 |
+
+v1 funding: Google Cloud faucet 0.05 Sepolia ETH (tx 0x468afedc1fcd07f7c13adafd0c5436ed1e88858502d2c053625d608f62d68dc7) + 2× 0.01 ETH bridged to lREACT. Schedule #0: recipient = deployer 0x2F5b5D6Ce7d5EA9d919D68d3804E8E140A5f6A39, 100 PAYD per period, vault holds 10,000 PAYD, ticks per period 1 (~2 min).
 
 ## License
 

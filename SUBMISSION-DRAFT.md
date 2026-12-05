@@ -58,13 +58,20 @@ by its owner. No off-chain component exists anywhere in the loop.
 
 https://github.com/taufik52/reactive-omni-payday
 
-## Live deployment (testnet)
+## Live deployment (testnet) — v2 (Omni), TBD until redeploy
 
 | Contract | Chain | Address |
 |---|---|---|
-| PaydayReactive | Reactive Lasna (5318007) | _TBD after deploy_ |
-| PaydayVault | Ethereum Sepolia (11155111) | _TBD after deploy_ |
-| PaydayToken (PAYD) | Ethereum Sepolia (11155111) | _TBD after deploy_ |
+| PaydayReactive | Reactive Lasna (5318007) | _TBD_ |
+| PaydayVault | Ethereum Sepolia (11155111) | _TBD_ |
+| PaydayToken (PAYD) | Ethereum Sepolia (11155111) | _TBD_ |
+
+v1 (legacy library) was deployed 5 Dec 2026 ~09:01 WIB
+(Reactive 0x10F4BC99A4F766a789a49BFDAb6F32a8e979189E, Vault
+0x88B3B8FD7DA91555A479Eac57007B5fc98d23860, Token
+0x8ca23525D4079fd21D2c571c010884c5B4665394) but DIED on its first Cron100
+tick: Lasna is on the Omni fork since 2026-10-07 and v1 authenticated
+against the legacy system contract. Do not use v1 addresses as proof.
 
 Verification (to fill after deploy):
 - Lasna `PaymentRequested` tx: _TBD_
